@@ -1,5 +1,7 @@
-﻿using System.Security.Claims;
+﻿
+using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
+
 
 namespace BaseAccountSystem.Server.Controllers
 {
@@ -10,5 +12,7 @@ namespace BaseAccountSystem.Server.Controllers
         protected string? UserId => User.FindFirstValue(ClaimTypes.NameIdentifier);
         protected string? IpAddress => HttpContext.Connection.RemoteIpAddress?.ToString() ?? "Unknown";
         protected string? UserClient => Request.Headers["User-Agent"].ToString() ?? "Unknown";
+
+        
     }
 }

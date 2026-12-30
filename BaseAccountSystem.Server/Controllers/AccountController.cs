@@ -1,4 +1,5 @@
-﻿using BaseAccountSystem.Server.DTOs.Account;
+﻿using System.Net;
+using BaseAccountSystem.Server.DTOs.Account;
 using BaseAccountSystem.Server.DTOs.ActivityLogs;
 using BaseAccountSystem.Server.DTOs.API;
 using BaseAccountSystem.Server.DTOs.Email;
@@ -9,7 +10,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using static System.Net.WebRequestMethods;
 
 namespace BaseAccountSystem.Server.Controllers
 {
@@ -40,6 +40,7 @@ namespace BaseAccountSystem.Server.Controllers
                 return result.ErrorType switch
                 {
                     AuthErrorType.NotFound or AuthErrorType.InvalidCredentials => Unauthorized(new { message = result.ErrorMessage }),
+                    AuthErrorType.EmailNotConfirmed => StatusCode(StatusCodes.Status403Forbidden, new { message = result.ErrorMessage, code = "EMAIL_NOT_CONFIRMED" }),
                     _ => BadRequest(new { message = result.ErrorMessage })
                 };
             }
@@ -54,7 +55,7 @@ namespace BaseAccountSystem.Server.Controllers
         [HttpPost("register")]
         public async Task<IActionResult> Register([FromBody] NewAccountDto dto)
         {
-            AuthResultDto result = await _accountService.Register(dto, IpAddress);
+            AuthResultDto result = await _accountService.Register(dto, IpAddress, UserClient);
 
             if (!result.Success)
             {
@@ -66,6 +67,21 @@ namespace BaseAccountSystem.Server.Controllers
             await _activityLogService.CreateActivityLog(result.UserId, ActivityTypes.Register, true, "Account registration successful", UserClient, IpAddress);
 
             return StatusCode(StatusCodes.Status201Created, new { message = "Account registration successful" });
+        }
+
+        [HttpPost("request-confirmation-email")]
+        public async Task<IActionResult> RequestConfirmationEmail([FromBody] RequestConfirmationEmailDto dto)
+        {
+            if (string.IsNullOrEmpty(dto.Email))
+            {
+                return BadRequest(new { message = "Server failed to receive a valid email" });
+            }
+
+            AuthResultDto result = await _accountService.RequestConfirmationEmail(dto);
+
+            await _activityLogService.CreateActivityLog(result.UserId, ActivityTypes.ConfirmationEmailRequest, result.Success, $"Handled confirmation email request. Errors: {result.ErrorType}", UserClient, IpAddress);
+
+            return Ok(new { message = "If an account with this email exists, a confirmation email will be sent to confirm your account." });
         }
 
         [HttpPost("confirm-email")]
@@ -87,6 +103,27 @@ namespace BaseAccountSystem.Server.Controllers
             await _activityLogService.CreateActivityLog(result.UserId, ActivityTypes.Register, true, "Account confirmation successful", UserClient, IpAddress);
 
             return Ok(new { message = "Account confirmed successfully" });
+        }
+
+        [HttpPost("confirm-email-change")]
+        public async Task<IActionResult> ConfirmEmailChange([FromBody] ConfirmEmailChangeDto dto)
+        {
+            AuthResultDto result = await _accountService.ConfirmEmailChange(dto);
+
+            if (!result.Success)
+            {
+                await _activityLogService.CreateActivityLog(result.UserId, ActivityTypes.AccountUpdate, false, "Failed to confirm new email", UserClient, IpAddress);
+
+                return result.ErrorType switch
+                {
+                    AuthErrorType.NotFound => NotFound(new { Message = result.ErrorMessage }),
+                    _ => BadRequest(new { message = result.ErrorMessage })
+                };                
+            }
+
+            await _activityLogService.CreateActivityLog(result.UserId, ActivityTypes.AccountUpdate, true, "Email updated successfully", UserClient, IpAddress);
+
+            return Ok(new { message = "Email updated successfully" });
         }
 
         [HttpPost("request-reset-password")]

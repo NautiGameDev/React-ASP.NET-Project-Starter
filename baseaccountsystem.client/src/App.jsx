@@ -9,8 +9,10 @@ import Register from './Pages/Register';
 import NotFound from './Pages/NotFound';
 import AccountConfirmation from './Pages/AccountConfirmation';
 import RequestPasswordReset from './Pages/RequestPasswordReset';
+import RequestConfirmationEmail from './Pages/RequestConfirmationEmail';
 import ConfirmPasswordReset from './Pages/ConfirmPasswordReset';
 import ActivityLogs from './Pages/ActivityLogs';
+import NewEmailConfirmation from './Pages/NewEmailConfirmation';
 
 function App() {
     return (
@@ -22,7 +24,9 @@ function App() {
                 <Route path="welcome/:username" element={<Welcome />} />
                 <Route path="sessionExpired" element={<SessionExpired />} />
                 <Route path="unauthenticated" element={<Unauthenticated />} />
+                <Route path="request-confirmation-email" element={<RequestConfirmationEmail />} />
                 <Route path="confirm-email" element={<AccountConfirmation />} />
+                <Route path="confirm-email-change" element={<NewEmailConfirmation />} />
                 <Route path="request-password-reset" element={<RequestPasswordReset />} />
                 <Route path="reset-password" element={<ConfirmPasswordReset />} />
                 <Route path="admin-logs" element={<ActivityLogs />} />

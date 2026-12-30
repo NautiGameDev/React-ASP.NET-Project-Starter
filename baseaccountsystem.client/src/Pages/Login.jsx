@@ -31,6 +31,9 @@ function Login() {
             login();
             navigate(`/dashboard/${username}`);
         }
+        else if (response.status === 403) {
+            navigate(`/request-confirmation-email`);
+        }
         else {
             setLoginError(`Error ${response.status}: ${response.message}`);
         }

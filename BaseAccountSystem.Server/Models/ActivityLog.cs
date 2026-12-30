@@ -29,6 +29,7 @@ namespace BaseAccountSystem.Server.Models
         RefreshToken = 4,
         AccountUpdate = 5,
         PasswordResetRequest = 6,
-        AccountLocked = 7
+        AccountLocked = 7,
+        ConfirmationEmailRequest = 8
     }
 }

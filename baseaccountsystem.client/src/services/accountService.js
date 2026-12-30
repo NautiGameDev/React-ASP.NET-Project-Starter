@@ -37,12 +37,30 @@ export async function confirmEmail(userId, confirmationCode) {
     return await apiRequest("account/confirm-email", 'POST', body);
 }
 
+export async function confirmChangeEmail(userId, confirmationCode, newEmail) {
+    const body = {
+        userId: userId,
+        confirmationCode: confirmationCode,
+        newEmail: newEmail
+    }
+
+    return await apiRequest("account/confirm-email-change", 'POST', body);
+}
+
 export async function requestPasswordReset(email) {
     const body = {
         email: email
     }
 
     return await apiRequest("account/request-reset-password", 'POST', body);
+}
+
+export async function requestConfirmationEmail(email) {
+    const body = {
+        email: email
+    }
+
+    return await apiRequest("account/request-confirmation-email", 'POST', body);
 }
 
 export async function confirmPasswordReset(userId, confirmationCode, newPassword) {

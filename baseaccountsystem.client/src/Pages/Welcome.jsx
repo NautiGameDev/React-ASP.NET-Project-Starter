@@ -5,6 +5,7 @@ import { useParams } from 'react-router-dom';
 function Welcome() {
     const { username } = useParams();
 
+
   return (
       <div className="page">
           <h1>Welcome {username}</h1>

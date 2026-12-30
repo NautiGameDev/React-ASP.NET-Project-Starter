@@ -22,9 +22,10 @@ namespace BaseAccountSystem.Server.Services
         private readonly ApplicationDbContext _context;
         private readonly IConfiguration _config;
         private readonly IEmailService _emailService;
+        private readonly IActivityLogService _activityLogService;
 
 
-        public AccountService(UserManager<Account> userManager, ITokenService tokenService, SignInManager<Account> signInManager, IAccountRepo accountRepo, ApplicationDbContext context, IConfiguration config, IEmailService emailService)
+        public AccountService(UserManager<Account> userManager, ITokenService tokenService, SignInManager<Account> signInManager, IAccountRepo accountRepo, ApplicationDbContext context, IConfiguration config, IEmailService emailService, IActivityLogService activityLogService)
         {
             _userManager = userManager;
             _tokenService = tokenService;
@@ -33,6 +34,7 @@ namespace BaseAccountSystem.Server.Services
             _context = context;
             _config = config;
             _emailService = emailService;
+            _activityLogService = activityLogService;
         }
 
         public async Task<AuthResultDto> Login(LoginDto dto, string ip)
@@ -66,11 +68,13 @@ namespace BaseAccountSystem.Server.Services
             {
                 if (result.IsNotAllowed)
                 {
+                    bool validPassword = await _userManager.CheckPasswordAsync(account, dto.Password);
+
                     return new AuthResultDto()
                     {
                         Success = false,
-                        ErrorMessage = "Attempted login to unconfirmed account",
-                        ErrorType = AuthErrorType.InvalidCredentials,
+                        ErrorMessage = validPassword ? "Email address has not been confirmed" : "Invalid Username/Password combination",
+                        ErrorType = validPassword ? AuthErrorType.EmailNotConfirmed : AuthErrorType.InvalidCredentials,
                         UserId = account.Id
                     };
                 }
@@ -107,7 +111,7 @@ namespace BaseAccountSystem.Server.Services
             };
         }
 
-        public async Task<AuthResultDto> Register(NewAccountDto dto, string ip)
+        public async Task<AuthResultDto> Register(NewAccountDto dto, string ip, string clientType)
         {
             if (string.IsNullOrWhiteSpace(dto.UserName) || string.IsNullOrWhiteSpace(dto.Email) || string.IsNullOrWhiteSpace(dto.Password))
             {
@@ -137,25 +141,31 @@ namespace BaseAccountSystem.Server.Services
                 };
             }
 
-            //Handle confirmation code and email
-            string rawToken = await _userManager.GenerateEmailConfirmationTokenAsync(account);
-            string encodedToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(rawToken));
-            string confirmLink = $"{_config["ClientSettings:BaseUrl"]}/confirm-email?userId={account.Id}&code={encodedToken}";
+            await _userManager.AddToRoleAsync(account, "User");
 
-            await _emailService.CreateEmail(new NewEmailDto()
+            try
             {
-                ToEmail = account.Email,
-                ToUser = account.UserName,
-                Subject = "Confirm your account",
-                HtmlBody = $"""
+                //Handle confirmation code and email
+                string rawToken = await _userManager.GenerateEmailConfirmationTokenAsync(account);
+                string encodedToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(rawToken));
+                string confirmLink = $"{_config["ClientSettings:BaseUrl"]}/confirm-email?userId={account.Id}&code={encodedToken}";
+
+                await _emailService.CreateEmail(new NewEmailDto()
+                {
+                    ToEmail = account.Email,
+                    ToUser = account.UserName,
+                    Subject = "Confirm your account",
+                    HtmlBody = $"""
                     <p>Hello {account.UserName},</p>
 
                     <p>Please follow this link to finish account registration and confirm your account: <a href='{confirmLink}'>Account Confirmation</a></p>
                 """
-            });
-
-            
-            await _userManager.AddToRoleAsync(account, "User");                   
+                });
+            }
+            catch (Exception ex)
+            {
+                await _activityLogService.CreateActivityLog(account.Id, ActivityTypes.Register, false, "Registration success but email confirmation failed to send", clientType, ip);
+            }              
 
             return new AuthResultDto()
             {
@@ -215,13 +225,35 @@ namespace BaseAccountSystem.Server.Services
                 //Handle email change
                 if (!string.IsNullOrWhiteSpace(dto.Email) && account.Email.Trim() != dto.Email.Trim())
                 {
-                    var emailResult = await _userManager.SetEmailAsync(account, dto.Email.Trim());
+                    string newEmail = dto.Email.Trim();
 
-                    if (!emailResult.Succeeded)
-                    {
-                        var error = emailResult.Errors.FirstOrDefault().Description ?? "Email update failed";
-                        throw new Exception(error ?? "Error updating email");
+                    //Check if new email is already registered
+                    Account? existingEmailAccount = await _userManager.FindByEmailAsync(newEmail);
+                    if (existingEmailAccount != null) throw new Exception("Email is already in use");
+
+                    try
+                    {   
+                        //Handle confirmation code and email
+                        string rawToken = await _userManager.GenerateChangeEmailTokenAsync(account, newEmail);
+                        string encodedToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(rawToken));
+                        string confirmLink = $"{_config["ClientSettings:BaseUrl"]}/confirm-email-change?userId={account.Id}&code={encodedToken}&email={Uri.EscapeDataString(newEmail)}";
+
+                        await _emailService.CreateEmail(new NewEmailDto()
+                        {
+                            ToEmail = newEmail,
+                            ToUser = account.UserName,
+                            Subject = "Email address change requested",
+                            HtmlBody = $"""
+                            <p>Hello {account.UserName},</p>
+
+                            <p>Please follow this link to confirm your new email address for your account: <a href='{confirmLink}'>Confirm email address change</a></p>
+                            """
+                        });
                     }
+                    catch (Exception ex)
+                    {
+                        throw new Exception("Error updating email");
+                    }                    
                 }
 
                 //Handle token replacement
@@ -440,6 +472,72 @@ namespace BaseAccountSystem.Server.Services
             await _accountRepo.UpdateRefreshToken(currentToken);            
         }
 
+        public async Task<AuthResultDto> RequestConfirmationEmail(RequestConfirmationEmailDto dto)
+        {
+            if (string.IsNullOrEmpty(dto.Email))
+            {
+                return new AuthResultDto()
+                {
+                    Success = false,
+                    ErrorMessage = "No email found in password reset request",
+                    ErrorType = AuthErrorType.ProcessFailed
+                };
+            }
+
+            Account? user = await _userManager.FindByEmailAsync(dto.Email.Trim());
+
+            if (user == null)
+            {
+                return new AuthResultDto()
+                {
+                    Success = false,
+                    ErrorMessage = "User could not be found with that email",
+                    ErrorType = AuthErrorType.NotFound,
+                    UserId = null
+                };
+            }
+
+            string rawToken = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+            string encodedToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(rawToken));
+            string confirmLink = $"{_config["ClientSettings:BaseUrl"]}/confirm-email?userId={user.Id}&code={encodedToken}";
+
+            try
+            {
+                await _emailService.CreateEmail(new NewEmailDto()
+                {
+                    ToEmail = user.Email,
+                    ToUser = user.UserName,
+                    Subject = "Confirm your account",
+                    HtmlBody = $"""
+                    <p>Hello {user.UserName},</p>
+
+                    <p>Please follow this link to finish account registration and confirm your account: <a href='{confirmLink}'>Account Confirmation</a></p>
+                """
+                });
+            }
+            catch (Exception ex)
+            {
+                return new AuthResultDto()
+                {
+                    Success = false,
+                    ErrorMessage = ex.Message,
+                    ErrorType = AuthErrorType.ProcessFailed,
+                    UserId = user.Id
+                };
+            }
+            
+
+            return new AuthResultDto()
+            {
+                Success = true,
+                Token = null,
+                RefreshToken = null,
+                ErrorType = AuthErrorType.None,
+                UserId = user.Id
+            };
+
+        }
+
         public async Task<AuthResultDto> ConfirmAccount(ConfirmEmailDto dto)
         {
             var user = await _userManager.FindByIdAsync(dto.UserId);
@@ -491,6 +589,59 @@ namespace BaseAccountSystem.Server.Services
             };
         }
 
+        public async Task<AuthResultDto> ConfirmEmailChange(ConfirmEmailChangeDto dto)
+        {
+            var user = await _userManager.FindByIdAsync(dto.UserId);
+            if (user == null)
+            {
+                return new AuthResultDto()
+                {
+                    Success = false,
+                    ErrorMessage = "User could not be found by that ID",
+                    ErrorType = AuthErrorType.NotFound,
+                    UserId = null
+                };
+            }
+
+            string decodedToken;
+            try
+            {
+                decodedToken = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(dto.ConfirmationCode));
+            }
+            catch (FormatException)
+            {
+                return new AuthResultDto()
+                {
+                    Success = false,
+                    ErrorMessage = "Invalid confirmation token for email change.",
+                    ErrorType = AuthErrorType.ProcessFailed,
+                    UserId = user.Id
+                };
+            }
+
+            var result = await _userManager.ChangeEmailAsync(user, dto.NewEmail, decodedToken);
+
+            if (!result.Succeeded)
+            {
+                _context.ChangeTracker.Clear();
+
+                return new AuthResultDto()
+                {
+                    Success = false,
+                    ErrorMessage = string.Join(", ", result.Errors.Select(e => e.Description)),
+                    ErrorType = AuthErrorType.ProcessFailed,
+                    UserId = user.Id
+                };
+            }
+
+            return new AuthResultDto()
+            {
+                Success = true,
+                ErrorType = AuthErrorType.None,
+                UserId = user.Id
+            };
+        }
+
         public async Task<AuthResultDto> RequestPasswordReset(string userEmail)
         {
             if (string.IsNullOrEmpty(userEmail))
@@ -520,17 +671,31 @@ namespace BaseAccountSystem.Server.Services
             string encodedToken = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(rawToken));
             string confirmLink = $"{_config["ClientSettings:BaseUrl"]}/reset-password?userId={user.Id}&code={encodedToken}";
 
-            await _emailService.CreateEmail(new NewEmailDto()
+            try
             {
-                ToEmail = user.Email,
-                ToUser = user.UserName,
-                Subject = "Reset password",
-                HtmlBody = $"""
+                await _emailService.CreateEmail(new NewEmailDto()
+                {
+                    ToEmail = user.Email,
+                    ToUser = user.UserName,
+                    Subject = "Reset password",
+                    HtmlBody = $"""
                     <p>Hello {user.UserName},</p>
 
                     <p>A request has been made to reset the password on your account. To reset your password, please use the following link: <a href='{confirmLink}'>Reset Password</a></p>
                 """
-            });
+                });
+            }
+            catch (Exception ex)
+            {
+                return new AuthResultDto()
+                {
+                    Success = false,
+                    ErrorMessage = ex.Message,
+                    ErrorType = AuthErrorType.ProcessFailed,
+                    UserId = user.Id
+                };
+            }
+            
 
             return new AuthResultDto()
             {
