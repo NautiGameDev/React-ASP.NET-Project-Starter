@@ -1,13 +1,11 @@
 ﻿using System.Net;
 using BaseAccountSystem.Server.DTOs.Account;
-using BaseAccountSystem.Server.DTOs.ActivityLogs;
 using BaseAccountSystem.Server.DTOs.API;
 using BaseAccountSystem.Server.DTOs.Email;
 using BaseAccountSystem.Server.Helpers;
 using BaseAccountSystem.Server.Interfaces.Services;
 using BaseAccountSystem.Server.Models;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 
@@ -233,7 +231,7 @@ namespace BaseAccountSystem.Server.Controllers
 
         [HttpPut("update")]
         [Authorize]
-        public async Task<IActionResult> UpdatePassword([FromBody] UpdateAccountDto dto)
+        public async Task<IActionResult> UpdateAccount([FromBody] UpdateAccountDto dto)
         {
             if (string.IsNullOrWhiteSpace(UserId) || string.IsNullOrWhiteSpace(dto.CurrentPassword))
             {
@@ -248,7 +246,7 @@ namespace BaseAccountSystem.Server.Controllers
             {   
                 await _activityLogService.CreateActivityLog(UserId, ActivityTypes.AccountUpdate, false, result.ErrorMessage, UserClient, IpAddress);
 
-                return BadRequest(new { message = result.ErrorMessage });
+                return BadRequest(new { message = "Failed to update account" });
             }
 
             SetCookie(result.Token, result.RefreshToken);
