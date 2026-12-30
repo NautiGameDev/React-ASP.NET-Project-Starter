@@ -35,7 +35,12 @@ namespace BaseAccountSystem.Server.Repos
             string tokenHash = TokenHasher.HashToken(rawRefreshToken);
 
             return await _context.RefreshTokens.FirstOrDefaultAsync(t => t.TokenHash == tokenHash);
-        }        
+        }
+
+        public async Task<RefreshToken?> GetRefreshTokenByHash(string tokenHash)
+        {
+            return await _context.RefreshTokens.FirstOrDefaultAsync(t => t.TokenHash == tokenHash);
+        }
 
         public async Task UpdateRefreshToken(RefreshToken token)
         {

@@ -167,7 +167,7 @@ namespace BaseAccountSystem.Server.Services
             };
         }
         
-        public async Task<AuthResultDto> UpdateAccount(string userId, UpdateAccountDto dto)
+        public async Task<AuthResultDto> UpdateAccount(string userId, UpdateAccountDto dto, string ip)
         {
             Account? account = await _userManager.Users.FirstOrDefaultAsync(x => x.Id == userId);
 
@@ -198,6 +198,9 @@ namespace BaseAccountSystem.Server.Services
 
             try
             {
+                AuthResultDto resultDto = new AuthResultDto();
+
+                //Handle password change
                 if (!string.IsNullOrWhiteSpace(dto.NewPassword))
                 {
                     var passwordResult = await _userManager.ChangePasswordAsync(account, dto.CurrentPassword, dto.NewPassword);
@@ -206,9 +209,10 @@ namespace BaseAccountSystem.Server.Services
                     {
                         var error = passwordResult.Errors.FirstOrDefault()?.Description ?? "Password update failed.";
                         throw new Exception(error ?? "Error updating email");
-                    }
+                    }                 
                 }
-
+                
+                //Handle email change
                 if (!string.IsNullOrWhiteSpace(dto.Email) && account.Email.Trim() != dto.Email.Trim())
                 {
                     var emailResult = await _userManager.SetEmailAsync(account, dto.Email.Trim());
@@ -220,18 +224,52 @@ namespace BaseAccountSystem.Server.Services
                     }
                 }
 
+                //Handle token replacement
+                //Test for active refresh tokens
+                List<RefreshToken> refreshTokens = await _accountRepo.GetAllRefreshTokensByUser(account.Id);
+                List<RefreshToken> activeRefreshTokens = refreshTokens.Where(rt => rt.Revoked == null).ToList();
+
+                //new auth token
+                string newAuthToken = await _tokenService.CreateToken(account);
+
+                //Generate new refresh token and create new refresh token
+                string newRefreshToken = _tokenService.CreateRefreshToken();
+                RefreshToken newTokenObject = new RefreshToken()
+                {
+                    UserId = account.Id,
+                    TokenHash = TokenHasher.HashToken(newRefreshToken),
+                    Expires = TokenHandler.GetRefreshTokenExpiration(),
+                    Created = DateTime.UtcNow,
+                    CreatedByIp = ip
+                };
+                await _accountRepo.CreateRefreshToken(newTokenObject);
+                              
+
+                //Revoke all previously enabled
+                if (activeRefreshTokens.Count != 0)
+                { 
+                    foreach (RefreshToken token in activeRefreshTokens)
+                    {
+                        token.Revoke();
+                        await _accountRepo.UpdateRefreshToken(token);
+                    }
+                 }
+
                 await transaction.CommitAsync();
 
                 return new AuthResultDto()
                 {
                     Success = true,
                     ErrorType = AuthErrorType.None,
-                    UserId = account.Id
+                    UserId = account.Id,
+                    Token = newAuthToken,
+                    RefreshToken = newRefreshToken
                 };
             }
             catch (Exception ex)
             {
                 await transaction.RollbackAsync();
+                _context.ChangeTracker.Clear();
                 return new AuthResultDto()
                 {
                     Success = false,
@@ -260,10 +298,22 @@ namespace BaseAccountSystem.Server.Services
             //Test if token has been revoked/replaced
             if (currentToken.Revoked != null || !string.IsNullOrEmpty(currentToken.ReplacedByToken))
             {
+                string errorMessage = "Invalid refresh token session";
+
+                //Check it revoked or replaced token has already been refreshed by a new token after n seconds
+                bool wasReplaced = !string.IsNullOrEmpty(currentToken.ReplacedByToken);
+                bool pastGracePeriod = currentToken.Revoked < DateTime.UtcNow.AddSeconds(-30);
+
+                if (wasReplaced && pastGracePeriod)
+                {
+                    await RevokeTokenChain(currentToken);
+                    errorMessage = "Refresh token reuse detected";
+                }
+
                 return new AuthResultDto
                 {
                     Success = false,
-                    ErrorMessage = "Invalid refresh token session",
+                    ErrorMessage = errorMessage,
                     ErrorType = AuthErrorType.ProcessFailed,
                     UserId = currentToken.UserId
                 };
@@ -330,6 +380,7 @@ namespace BaseAccountSystem.Server.Services
             catch (Exception ex)
             {
                 await transaction.RollbackAsync();
+                _context.ChangeTracker.Clear();
                 return new AuthResultDto()
                 {
                     Success = false,
@@ -372,6 +423,23 @@ namespace BaseAccountSystem.Server.Services
             await _accountRepo.UpdateRefreshToken(currentToken);
         }
 
+        public async Task RevokeTokenChain(RefreshToken currentToken)
+        {   
+            while (!string.IsNullOrEmpty(currentToken.ReplacedByToken))
+            {
+                RefreshToken? nextToken = await _accountRepo.GetRefreshTokenByHash(currentToken.ReplacedByToken);
+
+                if (nextToken == null) return;
+
+                currentToken = nextToken;
+            }
+
+            if (currentToken.Revoked != null) return;
+
+            currentToken.Revoke();
+            await _accountRepo.UpdateRefreshToken(currentToken);            
+        }
+
         public async Task<AuthResultDto> ConfirmAccount(ConfirmEmailDto dto)
         {
             var user = await _userManager.FindByIdAsync(dto.UserId);
@@ -382,7 +450,7 @@ namespace BaseAccountSystem.Server.Services
                     Success = false,
                     ErrorMessage = "User could not be found by that ID",
                     ErrorType = AuthErrorType.NotFound,
-                    UserId = dto.UserId
+                    UserId = null
                 };
             }
 
@@ -443,7 +511,8 @@ namespace BaseAccountSystem.Server.Services
                 {
                     Success = false,
                     ErrorMessage = "User could not be found with that email",
-                    ErrorType = AuthErrorType.NotFound
+                    ErrorType = AuthErrorType.NotFound,
+                    UserId = null
                 };
             }
 
@@ -466,7 +535,8 @@ namespace BaseAccountSystem.Server.Services
             return new AuthResultDto()
             {
                 Success = true,
-                ErrorType = AuthErrorType.None
+                ErrorType = AuthErrorType.None,
+                UserId = user.Id
             };
         }
 
@@ -480,7 +550,7 @@ namespace BaseAccountSystem.Server.Services
                     Success = false,
                     ErrorMessage = "User could not be found by that ID",
                     ErrorType = AuthErrorType.NotFound,
-                    UserId = dto.UserId
+                    UserId = null
                 };
             }
 
@@ -511,6 +581,20 @@ namespace BaseAccountSystem.Server.Services
                     ErrorType = AuthErrorType.ProcessFailed,
                     UserId = user.Id
                 };
+            }
+
+            //Revoke refresh tokens
+            List<RefreshToken> refreshTokens = await _accountRepo.GetAllRefreshTokensByUser(user.Id);
+            List<RefreshToken> activeRefreshTokens = refreshTokens.Where(rt => rt.Revoked == null).ToList();
+
+            
+            if (activeRefreshTokens.Count != 0)
+            {
+                foreach (RefreshToken token in activeRefreshTokens)
+                {
+                    token.Revoke();
+                    await _accountRepo.UpdateRefreshToken(token);
+                }
             }
 
             return new AuthResultDto()

@@ -1,4 +1,5 @@
-﻿using System.ComponentModel.DataAnnotations.Schema;
+﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace BaseAccountSystem.Server.Models
 {
@@ -13,6 +14,8 @@ namespace BaseAccountSystem.Server.Models
         public string? CreatedByIp { get; set; }
         public DateTime? Revoked { get; set; } //Updated when token is terminated
         public string? ReplacedByToken { get; set; } //Maps to newest token
+        [Timestamp]
+        public byte[]? RowVersion { get; set; } //Version control to handle race conditions gracefully
 
         public void Revoke()
         {

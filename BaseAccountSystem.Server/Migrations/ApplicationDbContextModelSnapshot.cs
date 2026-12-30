@@ -146,6 +146,11 @@ namespace BaseAccountSystem.Server.Migrations
                     b.Property<DateTime?>("Revoked")
                         .HasColumnType("datetime2");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<string>("TokenHash")
                         .HasColumnType("nvarchar(max)");
 

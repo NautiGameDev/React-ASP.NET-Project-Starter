@@ -52,7 +52,7 @@ namespace BaseAccountSystem.Server.Services
             var tokenDescriptor = new SecurityTokenDescriptor
             {
                 Subject = new ClaimsIdentity(claims),
-                Expires = DateTime.UtcNow.AddDays(31),
+                Expires = Helpers.TokenHandler.GetAuthTokenExpiration(),
                 SigningCredentials = creds,
                 Issuer = _config["JWT:Issuer"],
                 Audience = _config["JWT:Audience"]

@@ -46,6 +46,7 @@ namespace BaseAccountSystem.Server.Repos
         {
             return await _context.ActivityLogs
                 .Include(al => al.Account)
+                .OrderByDescending(al => al.TimeStamp)
                 .ToListAsync();
         }
 

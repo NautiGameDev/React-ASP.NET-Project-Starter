@@ -18,7 +18,7 @@ export async function apiRequest(endpoint, method, body, isRetry = false) {
         //Attempts to retrieve new auth token based on refresh token.
         //If successful, retries api call. Else return status 401 to redirect client to session expired page
         if (response.status === 401 && !isRetry && endpoint !== 'account/login' && endpoint !== 'account/register') {
-            const refreshResponse = await attemptRefresh();
+            const refreshResponse = await refreshOnce();
 
             if (refreshResponse.status === 200) {
                 return await apiRequest(endpoint, method, body, true);
@@ -86,6 +86,19 @@ export async function apiRequest(endpoint, method, body, isRetry = false) {
             data: null
         }
     }
+}
+
+let refreshPromise = null;
+
+//Prevent race conditions on refresh token handling
+async function refreshOnce() {
+    if (refreshPromise === null) {
+        refreshPromise = attemptRefresh().finally(() => {
+            refreshPromise = null;
+        });
+    }
+
+    return refreshPromise;
 }
 
 async function attemptRefresh() {

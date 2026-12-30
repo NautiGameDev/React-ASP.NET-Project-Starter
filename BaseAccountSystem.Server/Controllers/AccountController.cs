@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using static System.Net.WebRequestMethods;
 
 namespace BaseAccountSystem.Server.Controllers
 {
@@ -108,7 +109,15 @@ namespace BaseAccountSystem.Server.Controllers
         {
             AuthResultDto result = await _accountService.ConfirmPasswordReset(dto);
 
-            await _activityLogService.CreateActivityLog(result.UserId, ActivityTypes.PasswordResetRequest, result.Success, "Password reset successfully", UserClient, IpAddress);
+            
+            await _activityLogService.CreateActivityLog(
+                result.UserId, 
+                ActivityTypes.PasswordResetRequest, 
+                result.Success, 
+                result.Success ? "Password reset successful" : result.ErrorMessage, 
+                UserClient, 
+                IpAddress
+                );
 
             if (!result.Success)
             {
@@ -196,7 +205,7 @@ namespace BaseAccountSystem.Server.Controllers
                 return Unauthorized(new { message = "Failed to authorize account" });
             }
 
-            AuthResultDto result = await _accountService.UpdateAccount(UserId, dto);
+            AuthResultDto result = await _accountService.UpdateAccount(UserId, dto, IpAddress);
 
             if (!result.Success)
             {   
@@ -204,6 +213,8 @@ namespace BaseAccountSystem.Server.Controllers
 
                 return BadRequest(new { message = result.ErrorMessage });
             }
+
+            SetCookie(result.Token, result.RefreshToken);
 
             await _activityLogService.CreateActivityLog(result.UserId, ActivityTypes.AccountUpdate, true, "Account updated successfully", UserClient, IpAddress);
 
