@@ -117,32 +117,52 @@ using (var scope = app.Services.CreateScope())
     var userManager = scope.ServiceProvider.GetRequiredService<UserManager<Account>>();
     var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
 
-    string username = builder.Configuration["AdminConfig:Username"] ?? "AdminUser";
-    string email = builder.Configuration["AdminConfig:Email"] ?? "admin@example.com";
-    string password = builder.Configuration["AdminConfig:Password"] ?? "Admin123!";
+    try {
 
-    if (!await roleManager.RoleExistsAsync("Admin"))
-    {
-        await roleManager.CreateAsync(new IdentityRole("Admin"));
-    }
-
-    if (await userManager.FindByNameAsync(username) == null)
-    {
-        var adminUser = new Account
+        //Ensure admin role exists
+        if (!await roleManager.RoleExistsAsync("Admin"))
         {
-            UserName = username,
-            Email = email,
-            EmailConfirmed = true
-        };
+            await roleManager.CreateAsync(new IdentityRole("Admin"));
+        }
 
-        var result = await userManager.CreateAsync(adminUser, password);
 
-        if (result.Succeeded)
+        //Seed first admin account based on project secrets
+        string? username = builder.Configuration["AdminConfig:Username"];
+        string? email = builder.Configuration["AdminConfig:Email"];
+        string? password = builder.Configuration["AdminConfig:Password"];
+
+        if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(email) || string.IsNullOrEmpty(password))
         {
-            await userManager.AddToRoleAsync(adminUser, "Admin");
+            app.Logger.LogWarning("Admin account not seeded. Check project secrets and set Username, Email, and Password");
+        }
+        else if (await userManager.FindByNameAsync(username) == null)
+        {
+            var adminUser = new Account
+            {
+                UserName = username,
+                Email = email,
+                EmailConfirmed = true
+            };
+
+            var result = await userManager.CreateAsync(adminUser, password);
+
+            if (result.Succeeded)
+            {
+                await userManager.AddToRoleAsync(adminUser, "Admin");
+            }
+            else
+            {
+                app.Logger.LogError("Admin account not created: {Errors}", string.Join(", ", result.Errors.Select(e => e.Description)));
+            }            
         }
     }
+    catch (Exception ex) 
+    {
+        app.Logger.LogCritical(ex, "Error seeding admin account");
+        throw;
+    }
 }
+
 
 app.MapFallbackToFile("/index.html");
 
