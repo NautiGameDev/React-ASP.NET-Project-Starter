@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace BaseAccountSystem.Server.Data
 {
@@ -13,6 +14,11 @@ namespace BaseAccountSystem.Server.Data
 
         public DbSet<RefreshToken> RefreshTokens { get; set; }
         public DbSet<ActivityLog> ActivityLogs { get; set; }
+
+        protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+        {
+            configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
+        }
 
         protected override void OnModelCreating(ModelBuilder builder)
         {
@@ -39,4 +45,11 @@ namespace BaseAccountSystem.Server.Data
             builder.Entity<IdentityRole>().HasData(roles);
         }
     }
+}
+
+//Dates are saved in UTC. This marks them as UTC when they're read back
+public class UtcDateTimeConverter : ValueConverter<DateTime, DateTime>
+{
+    public UtcDateTimeConverter()
+        : base(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc)) { }
 }
