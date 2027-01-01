@@ -19,7 +19,7 @@ function Register() {
         const hasLowercase = /[a-z]/;
         const hasNumber = /[0-9]/;
         const hasSymbol = /[^a-zA-Z0-9\s]/;
-        const isEmail = /^\S+@\S+\.[a-zA-Z]{2,6}$/i;
+        const isEmail = /^\S+@\S+\.[a-zA-Z]{2,}$/i;
 
         //Email testing
         if (email.trim() === "") {
@@ -86,20 +86,20 @@ function Register() {
                   {registrationError}
               </div>
               <div className="form-row">
-                  <label>Username:</label>
-                  <input type="text" placeholder="Enter username" value={username} onChange={(e) => (setUsername(e.target.value))} ></input>
+                  <label htmlFor="username">Username:</label>
+                  <input type="text" id="username" placeholder="Enter username" autoComplete="username" value={username} onChange={(e) => (setUsername(e.target.value))} ></input>
               </div>
               <div className="form-row">
-                  <label>Email:</label>
-                  <input type="email" placeholder="Enter email address" value={email} onChange={(e) => (setEmail(e.target.value))} ></input>
+                  <label htmlFor="email">Email:</label>
+                  <input type="email" id="email" placeholder="Enter email address" autoComplete="email" value={email} onChange={(e) => (setEmail(e.target.value))} ></input>
               </div>
               <div className="form-row">
-                  <label>Password:</label>
-                  <input type="password" placeholder="Enter password" value={password} onChange={(e) => (setPassword(e.target.value))} ></input>
+                  <label htmlFor="password">Password:</label>
+                  <input type="password" id="password" placeholder="Enter password" autoComplete="new-password" value={password} onChange={(e) => (setPassword(e.target.value))} ></input>
               </div>
               <div className="form-row">
-                  <label>Confirm Password:</label>
-                  <input type="password" placeholder="Re-enter password" value={confirmPassword} onChange={(e) => (setConfirmPassword(e.target.value))} ></input>
+                  <label htmlFor="confirm-password">Confirm Password:</label>
+                  <input type="password" id="confirm-password" placeholder="Re-enter password" autoComplete="new-password" value={confirmPassword} onChange={(e) => (setConfirmPassword(e.target.value))} ></input>
               </div>
               <div className="form-btn-container">
                   <button type="submit">Register</button>

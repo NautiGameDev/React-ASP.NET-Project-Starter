@@ -11,7 +11,7 @@ function RequestPasswordReset() {
         setSysMessage("");
         setErrorMessage("");
 
-        const isEmail = /^\S+@\S+\.[a-zA-Z]{2,6}$/i;
+        const isEmail = /^\S+@\S+\.[a-zA-Z]{2,}$/i;
 
         if (!isEmail.test(email)) {
             setErrorMessage("Must enter a valid email address");

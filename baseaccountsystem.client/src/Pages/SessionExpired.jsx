@@ -1,8 +1,10 @@
 import { useNavigate } from 'react-router-dom';
 import { useEffect } from 'react';
+import { useAuth } from '../contexts/authContext';
 
 function SessionExpired() {
     const navigate = useNavigate();
+    const { isLoggedIn, logout } = useAuth();
 
     const delayTransition = () => {
         setTimeout(() => {
@@ -11,7 +13,15 @@ function SessionExpired() {
     };
 
     useEffect(() => {
-        delayTransition();
+        if (isLoggedIn) {
+            logout();
+            delayTransition();
+        }
+        else {
+            navigate("/unauthenticated", { replace: true });
+        }
+       
+        
     }, []);
 
   return (

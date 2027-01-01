@@ -49,12 +49,12 @@ function Login() {
                   {loginError}
               </div>
               <div className="form-row">
-                  <label>Username:</label>
-                  <input type="text" placeholder="Enter username" value={username} onChange={(e) => (setUsername(e.target.value))} ></input>
+                  <label htmlFor="username">Username:</label>
+                  <input type="text" id="username" placeholder="Enter username" autoComplete="username" value={username} onChange={(e) => (setUsername(e.target.value))} ></input>
               </div>
               <div className="form-row">
-                  <label>Password:</label>
-                  <input type="password" placeholder="Enter password" value={password} onChange={(e) => (setPassword(e.target.value))} ></input>
+                  <label htmlFor="password">Password:</label>
+                  <input type="password" id="password" placeholder="Enter password" autoComplete="current-password" value={password} onChange={(e) => (setPassword(e.target.value))} ></input>
               </div>
               <div className="form-btn-container">
                   <button type="submit">Login</button>

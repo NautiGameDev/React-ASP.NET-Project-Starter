@@ -50,11 +50,15 @@ export async function apiRequest(endpoint, method, body, isRetry = false) {
 
                 if (errorData && errorData.message) {
                     errorMessage = errorData.message;
-                }                
+                }
+                else if (errorData && errorData.errors) {
+                    errorMessage = Object.values(errorData.errors).flat()[0] ?? errorMessage; //Grabs server generated errors from required fields
+                }
             }
             catch (jsonError) {
                 console.log("No JSON body found in error message");
                 console.log(jsonError);
+
             }
 
             return {
@@ -93,7 +97,7 @@ let refreshPromise = null;
 //Prevent race conditions on refresh token handling
 async function refreshOnce() {
     if (refreshPromise === null) {
-        refreshPromise = attemptRefresh().finally(() => {
+        refreshPromise = navigator.locks.request('app-refresh', attemptRefresh).finally(() => {
             refreshPromise = null;
         });
     }

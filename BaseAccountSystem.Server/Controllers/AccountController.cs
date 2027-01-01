@@ -212,9 +212,7 @@ namespace BaseAccountSystem.Server.Controllers
             var refreshToken = Request.Cookies[refreshCookieKey];
 
             if (string.IsNullOrEmpty(refreshToken))
-            {               
-                await _activityLogService.CreateActivityLog(UserId, ActivityTypes.RefreshToken, false, "Refresh token could not be found", UserClient, IpAddress);
-
+            {   
                 return Unauthorized(new { message = "Refresh token could not be found" });
             }
 

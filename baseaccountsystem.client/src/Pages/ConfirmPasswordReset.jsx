@@ -66,7 +66,7 @@ function ConfirmPasswordReset() {
             }, 3000);
         }
         else {
-            setSysMessage(`Error ${response.status}: ${response.errorMessage}.`);
+            setErrorMessage(`Error ${response.status}: ${response.message}.`);
         }
     }
 
@@ -82,11 +82,11 @@ function ConfirmPasswordReset() {
                   </div>
                   <div className="form-row">
                       <label htmlFor="password">New Password:</label>
-                      <input type="password" id="password" value={password} placeholder="Enter new password" onChange={(e) => setPassword(e.target.value)}></input>
+                      <input type="password" id="password" value={password} placeholder="Enter new password" autoComplete="new-password" onChange={(e) => setPassword(e.target.value)}></input>
                   </div>
                   <div className="form-row">
                       <label htmlFor="confirm-password">Confirm Password:</label>
-                      <input type="password" id="confirm-password" value={confirmPassword} placeholder="Re-enter new password" onChange={(e) => setConfirmPassword(e.target.value)}></input>
+                      <input type="password" id="confirm-password" value={confirmPassword} placeholder="Re-enter new password" autoComplete="new-password" onChange={(e) => setConfirmPassword(e.target.value)}></input>
                   </div>
                   <div className="form-btn-container">
                     <button type="submit">Submit</button>

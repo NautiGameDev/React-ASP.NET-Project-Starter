@@ -16,7 +16,7 @@ function Dashboard() {
 
         const response = await checkLoggedIn();
 
-        if (response === 200) {
+        if (response.status === 200) {
             login();
         }
         else {
@@ -32,7 +32,7 @@ function Dashboard() {
             navigate("/");
         }
         else {
-            alert(`Error logging out ${response.status}: ${response.error}`);
+            alert(`Error logging out ${response.status}: ${response.message}`);
             logout();
             navigate("/");
         }

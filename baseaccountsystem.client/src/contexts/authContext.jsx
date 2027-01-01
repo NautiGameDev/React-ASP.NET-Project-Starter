@@ -3,17 +3,13 @@ import { createContext, useContext, useState } from 'react';
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-    const [isLoggedIn, setIsLoggedIn] = useState(() => {
-        return localStorage.getItem("isLoggedIn") === "true";
-    });
+    const [isLoggedIn, setIsLoggedIn] = useState(false);
 
     const login = () => {
-        localStorage.setItem("isLoggedIn", "true");
         setIsLoggedIn(true);
     }
 
     const logout = () => {
-        localStorage.removeItem("isLoggedIn");
         setIsLoggedIn(false);
     }
 

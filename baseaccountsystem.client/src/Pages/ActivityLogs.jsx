@@ -1,8 +1,11 @@
 import { GetActivityLogs } from "../services/activityLogService";
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 function ActivityLogs() {
     const [sysMessage, setSysMessage] = useState("Fetching activity logs...");
     const [logs, setLogs] = useState([]);
+
+    const navigate = useNavigate();
 
     useEffect(() => {
         const getLogs = async () => {
@@ -11,6 +14,9 @@ function ActivityLogs() {
             if (response.status === 200) {
                 setLogs(response.data.activityLogs);
                 setSysMessage("");
+            }
+            else if (response.status == 401) {
+                navigate('/sessionExpired');
             }
             else {
                 setSysMessage(`Error ${response.status}: ${response.message}`);
@@ -52,7 +58,8 @@ function ActivityLogs() {
                                     Ip Address
                                   </th>
                                 </tr>
-                              </thead>
+                      </thead>
+                              <tbody>
 
                       {logs.map((log, index) => (
                           <tr key={index} className={index % 2 === 0 ? "light-row" : "dark-row"} >
@@ -84,7 +91,8 @@ function ActivityLogs() {
                                       {log.ipAddress}
                                   </td>
                               </tr>
-                          ))}
+                      ))}
+                      </tbody>
                   </table>
               </div>
           ) : (
