@@ -62,7 +62,11 @@ namespace BaseAccountSystem.Server.Controllers
             {
                 await _activityLogService.CreateActivityLog(result.UserId, ActivityTypes.Register, false, result.ErrorMessage, UserClient, IpAddress);
 
-                return Conflict(new { message = result.ErrorMessage });
+                return result.ErrorType switch
+                {
+                    AuthErrorType.AlreadyExists => Conflict(new { message = result.ErrorMessage }),
+                    _ => BadRequest(new { message = result.ErrorMessage })
+                };
             }
 
             await _activityLogService.CreateActivityLog(result.UserId, ActivityTypes.Register, true, "Account registration successful", UserClient, IpAddress);
@@ -240,7 +244,7 @@ namespace BaseAccountSystem.Server.Controllers
             {
                 await _activityLogService.CreateActivityLog(UserId, ActivityTypes.AccountUpdate, false, "UserId or Password blank", UserClient, IpAddress);
 
-                return Unauthorized(new { message = "Failed to authorize account" });
+                return BadRequest(new { message = "Current password is required" });
             }
 
             AuthResultDto result = await _accountService.UpdateAccount(UserId, dto, IpAddress);
@@ -249,7 +253,7 @@ namespace BaseAccountSystem.Server.Controllers
             {   
                 await _activityLogService.CreateActivityLog(UserId, ActivityTypes.AccountUpdate, false, result.ErrorMessage, UserClient, IpAddress);
 
-                return BadRequest(new { message = "Failed to update account" });
+                return BadRequest(new { message = result.ErrorMessage });
             }
 
             SetCookie(result.Token, result.RefreshToken);

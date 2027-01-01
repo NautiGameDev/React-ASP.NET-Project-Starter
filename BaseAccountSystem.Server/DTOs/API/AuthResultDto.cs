@@ -10,5 +10,5 @@
         public string? UserId { get; set; }
     }
 
-    public enum AuthErrorType { None, NotFound, InvalidCredentials, ProcessFailed, EmailNotConfirmed }
+    public enum AuthErrorType { None, NotFound, InvalidCredentials, ProcessFailed, EmailNotConfirmed, AlreadyExists }
 }

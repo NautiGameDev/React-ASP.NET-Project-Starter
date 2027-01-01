@@ -4,6 +4,7 @@ using BaseAccountSystem.Server.DTOs.Account;
 using BaseAccountSystem.Server.DTOs.API;
 using BaseAccountSystem.Server.DTOs.Email;
 using BaseAccountSystem.Server.Helpers;
+using BaseAccountSystem.Server.Helpers.Exceptions;
 using BaseAccountSystem.Server.Interfaces.Repos;
 using BaseAccountSystem.Server.Interfaces.Services;
 using BaseAccountSystem.Server.Models;
@@ -23,9 +24,10 @@ namespace BaseAccountSystem.Server.Services
         private readonly IConfiguration _config;
         private readonly IEmailService _emailService;
         private readonly IActivityLogService _activityLogService;
+        private readonly ILogger<AccountService> _logger;
 
 
-        public AccountService(UserManager<Account> userManager, ITokenService tokenService, SignInManager<Account> signInManager, IAccountRepo accountRepo, ApplicationDbContext context, IConfiguration config, IEmailService emailService, IActivityLogService activityLogService)
+        public AccountService(UserManager<Account> userManager, ITokenService tokenService, SignInManager<Account> signInManager, IAccountRepo accountRepo, ApplicationDbContext context, IConfiguration config, IEmailService emailService, IActivityLogService activityLogService, ILogger<AccountService> logger)
         {
             _userManager = userManager;
             _tokenService = tokenService;
@@ -35,6 +37,7 @@ namespace BaseAccountSystem.Server.Services
             _config = config;
             _emailService = emailService;
             _activityLogService = activityLogService;
+            _logger = logger;
         }
 
         public async Task<AuthResultDto> Login(LoginDto dto, string ip)
@@ -145,7 +148,7 @@ namespace BaseAccountSystem.Server.Services
                 {
                     Success = false,
                     ErrorMessage = string.Join(", ", createdAccount.Errors.Select(e => e.Description)),
-                    ErrorType = AuthErrorType.ProcessFailed
+                    ErrorType = createdAccount.Errors.Any(e => e.Code is "DuplicateUserName" or "DuplicateEmail") ? AuthErrorType.AlreadyExists : AuthErrorType.ProcessFailed
                 };
             }
 
@@ -172,6 +175,8 @@ namespace BaseAccountSystem.Server.Services
             }
             catch (Exception ex)
             {
+                _logger.LogError(ex, "Account created, but the confirmation email failed to send for {UserId}", account.Id);
+
                 await _activityLogService.CreateActivityLog(account.Id, ActivityTypes.Register, false, "Registration success but email confirmation failed to send", clientType, ip);
             }              
 
@@ -202,11 +207,11 @@ namespace BaseAccountSystem.Server.Services
             var result = await _signInManager.CheckPasswordSignInAsync(account, dto.CurrentPassword, true);
 
             if (!result.Succeeded)
-            {
+            {   
                 return new AuthResultDto()
                 {
                     Success = false,
-                    ErrorMessage = "Current password is incorrect",
+                    ErrorMessage = result.IsLockedOut ? "Too many failed attempts. Try again in a few minutes." : "Current password is incorrect",
                     ErrorType = AuthErrorType.InvalidCredentials,
                     UserId = account.Id
                 };
@@ -226,7 +231,7 @@ namespace BaseAccountSystem.Server.Services
                     if (!passwordResult.Succeeded)
                     {
                         var error = passwordResult.Errors.FirstOrDefault()?.Description ?? "Password update failed.";
-                        throw new Exception(error ?? "Error updating email");
+                        throw new AccountUpdateException(error);
                     }                 
                 }
                 
@@ -237,7 +242,7 @@ namespace BaseAccountSystem.Server.Services
 
                     //Check if new email is already registered
                     Account? existingEmailAccount = await _userManager.FindByEmailAsync(newEmail);
-                    if (existingEmailAccount != null) throw new Exception("Email is already in use");
+                    if (existingEmailAccount != null) throw new AccountUpdateException("Email is already in use");
 
                     try
                     {   
@@ -260,7 +265,8 @@ namespace BaseAccountSystem.Server.Services
                     }
                     catch (Exception ex)
                     {
-                        throw new Exception("Error updating email");
+                        _logger.LogError(ex, "Email change message failed to send for {UserId}", account.Id);
+                        throw new AccountUpdateException("The confirmation email couldn't be sent. No changes were saved.");
                     }                    
                 }
 
@@ -310,10 +316,16 @@ namespace BaseAccountSystem.Server.Services
             {
                 await transaction.RollbackAsync();
                 _context.ChangeTracker.Clear();
+
+                string message = "Something went wrong. Your account was not updated";
+
+                if (ex is AccountUpdateException) message = ex.Message;
+                else _logger.LogError(ex, "Account update failed for {UserId}", account.Id);
+
                 return new AuthResultDto()
                 {
                     Success = false,
-                    ErrorMessage = ex.Message,
+                    ErrorMessage = message,
                     ErrorType = AuthErrorType.ProcessFailed,
                     UserId = account.Id
                 };
@@ -419,8 +431,11 @@ namespace BaseAccountSystem.Server.Services
             }
             catch (Exception ex)
             {
+                _logger.LogError(ex, "Token refresh failed for {UserId}", currentToken.UserId);
+
                 await transaction.RollbackAsync();
                 _context.ChangeTracker.Clear();
+                
                 return new AuthResultDto()
                 {
                     Success = false,
@@ -525,6 +540,8 @@ namespace BaseAccountSystem.Server.Services
             }
             catch (Exception ex)
             {
+                _logger.LogError(ex, "Confirmation email failed to send for {UserId}", user.Id);
+
                 return new AuthResultDto()
                 {
                     Success = false,
@@ -695,6 +712,8 @@ namespace BaseAccountSystem.Server.Services
             }
             catch (Exception ex)
             {
+                _logger.LogError(ex, "Password reset email failed to send for {UserId}", user.Id);
+
                 return new AuthResultDto()
                 {
                     Success = false,

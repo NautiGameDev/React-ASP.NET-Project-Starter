@@ -65,9 +65,9 @@ namespace BaseAccountSystem.Server.Tests
         }
 
         [Fact]
-        public async Task Register_WeakCredentials_Returns409Conflict()
+        public async Task Register_WeakCredentials_Returns400BadRequest()
         {
-            var expectedStatusCode = HttpStatusCode.Conflict;
+            var expectedStatusCode = HttpStatusCode.BadRequest;
 
             NewAccountDto newUser = new NewAccountDto()
             {
