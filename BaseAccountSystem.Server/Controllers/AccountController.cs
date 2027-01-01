@@ -8,6 +8,7 @@ using BaseAccountSystem.Server.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace BaseAccountSystem.Server.Controllers
 {
@@ -27,6 +28,7 @@ namespace BaseAccountSystem.Server.Controllers
         }
 
         [HttpPost("login")]
+        [EnableRateLimiting("account")]
         public async Task<IActionResult> Login([FromBody] LoginDto dto)
         {
             AuthResultDto result = await _accountService.Login(dto, IpAddress);
@@ -51,6 +53,7 @@ namespace BaseAccountSystem.Server.Controllers
         }
 
         [HttpPost("register")]
+        [EnableRateLimiting("account")]
         public async Task<IActionResult> Register([FromBody] NewAccountDto dto)
         {
             AuthResultDto result = await _accountService.Register(dto, IpAddress, UserClient);
@@ -68,6 +71,7 @@ namespace BaseAccountSystem.Server.Controllers
         }
 
         [HttpPost("request-confirmation-email")]
+        [EnableRateLimiting("account")]
         public async Task<IActionResult> RequestConfirmationEmail([FromBody] RequestConfirmationEmailDto dto)
         {
             if (string.IsNullOrEmpty(dto.Email))
@@ -125,6 +129,7 @@ namespace BaseAccountSystem.Server.Controllers
         }
 
         [HttpPost("request-reset-password")]
+        [EnableRateLimiting("account")]
         public async Task<IActionResult> RequestPasswordReset([FromBody] RequestPasswordResetDto dto)
         {
             if (string.IsNullOrEmpty(dto.Email))

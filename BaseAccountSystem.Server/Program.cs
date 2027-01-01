@@ -8,6 +8,8 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -91,6 +93,29 @@ builder.Services.AddScoped<IActivityLogRepo, ActivityLogRepo>();
 //Email
 builder.Services.AddTransient<IEmailService, EmailService>();
 
+
+//Rate limiting
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new { message = "Too many requests. Please wait a minute and try again." },
+            cancellationToken);
+    };
+
+    options.AddPolicy("account", httpContext =>
+       RateLimitPartition.GetFixedWindowLimiter(
+           httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+           _ => new FixedWindowRateLimiterOptions
+           {
+               PermitLimit = builder.Configuration.GetValue("RateLimits:AccountPerMinute", 10),
+               Window = TimeSpan.FromMinutes(1)
+           }));
+});
+
 var app = builder.Build();
 
 app.UseDefaultFiles();
@@ -103,8 +128,8 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
-
 app.UseCors("AllowReactApp");
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();

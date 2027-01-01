@@ -61,14 +61,22 @@ namespace BaseAccountSystem.Server.Services
                 };
             }
 
-            var result = await _signInManager.CheckPasswordSignInAsync(account, dto.Password, false);
+            var result = await _signInManager.CheckPasswordSignInAsync(account, dto.Password, true);
 
             
             if (!result.Succeeded)
             {
                 if (result.IsNotAllowed)
                 {
-                    bool validPassword = await _userManager.CheckPasswordAsync(account, dto.Password);
+                    bool validPassword = false;
+
+                    //Ensure unconfirmed accounts are locked out after too many attempts
+                    if (!await _userManager.IsLockedOutAsync(account))
+                    {
+                        validPassword = await _userManager.CheckPasswordAsync(account, dto.Password);
+                        if (!validPassword) await _userManager.AccessFailedAsync(account);
+                    }
+
 
                     return new AuthResultDto()
                     {
@@ -83,7 +91,7 @@ namespace BaseAccountSystem.Server.Services
                     return new AuthResultDto()
                     {
                         Success = false,
-                        ErrorMessage = "Attempted login to locked account",
+                        ErrorMessage = "Too many failed attempts. Try again in a few minutes.",
                         ErrorType = AuthErrorType.InvalidCredentials,
                         UserId = account.Id
                     };
@@ -191,7 +199,7 @@ namespace BaseAccountSystem.Server.Services
                 };
             }
 
-            var result = await _signInManager.CheckPasswordSignInAsync(account, dto.CurrentPassword, false);
+            var result = await _signInManager.CheckPasswordSignInAsync(account, dto.CurrentPassword, true);
 
             if (!result.Succeeded)
             {
@@ -747,6 +755,10 @@ namespace BaseAccountSystem.Server.Services
                     UserId = user.Id
                 };
             }
+
+            //Regain access to locked account
+            await _userManager.SetLockoutEndDateAsync(user, null);
+
 
             //Revoke refresh tokens
             List<RefreshToken> refreshTokens = await _accountRepo.GetAllRefreshTokensByUser(user.Id);
